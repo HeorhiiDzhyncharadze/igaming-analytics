@@ -1,0 +1,6 @@
+# Pinned-floor deps (mirror of pyproject.toml for pip users).
+# Reproducible env preferred via: uv sync   (uses uv.lock)
+pandas>=2.2
+numpy>=2.0
+faker>=30.0
+openpyxl>=3.1

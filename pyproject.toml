@@ -1,0 +1,15 @@
+[project]
+name = "igaming-analytics"
+version = "0.1.0"
+description = "Synthetic iGaming (online casino) player & revenue analytics — Excel + SQL + Power BI portfolio project"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "pandas>=2.2",
+    "numpy>=2.0",
+    "faker>=30.0",
+    "openpyxl>=3.1",
+]
+
+[tool.uv]
+# dev convenience; no extra dev deps needed yet

@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.ipynb_checkpoints/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# NOTE: data/ is intentionally COMMITTED.
+# This is a portfolio project — the synthetic dataset and SQLite DB
+# must ship with the repo so reviewers can run the SQL/Excel/Power BI
+# deliverables without regenerating anything.
