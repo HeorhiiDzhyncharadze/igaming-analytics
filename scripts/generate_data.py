@@ -270,7 +270,9 @@ def make_deposits(latent: dict):
 # to late-night hours (drives the responsible-gambling "night activity" flag).
 HOURS = np.arange(24)
 _norm = np.array([2, 1, 1, 1, 1, 1, 2, 3, 4, 4, 5, 6, 6, 6, 6, 7, 8, 9, 11, 12, 12, 10, 7, 4], float)
-_night = np.array([10, 11, 11, 10, 8, 5, 3, 2, 2, 2, 2, 3, 3, 3, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10], float)
+# Risky cohort: hours 00:00-05:59 dominate (~55% of play) -> clears the >50%
+# late-night flag in sql/09 for a meaningful share of flagged players.
+_night = np.array([20, 22, 22, 20, 16, 10, 3, 2, 2, 2, 2, 3, 3, 3, 3, 4, 5, 6, 7, 8, 9, 10, 10, 10], float)
 HOUR_W_NORM = _norm / _norm.sum()
 HOUR_W_NIGHT = _night / _night.sum()
 
@@ -391,12 +393,22 @@ WD_STATUS = ["completed", "pending", "failed"]
 WD_STATUS_W = np.array([0.90, 0.06, 0.04])
 
 
-def make_withdrawals(latent: dict, first_dep: np.ndarray, totals: dict, n_dep_rows: int) -> pd.DataFrame:
+def make_withdrawals(latent: dict, first_dep: np.ndarray, totals: dict,
+                     deposits_per_player: np.ndarray, n_dep_rows: int) -> pd.DataFrame:
+    """
+    A player can only cash out money that is actually in their account:
+        balance = completed_deposits + (total_win - total_bet)   floored at 0.
+    Losing players (the majority, by house edge) drain to ~0 and withdraw little
+    or nothing; net winners can withdraw more than they deposited. This keeps the
+    operator net-positive in aggregate while still producing realistic payouts.
+    """
     has_dep = ~np.isnat(first_dep)
-    total_win = totals["total_win"]
-    # Players withdraw if they accumulated some winnings; more wins -> more likely.
-    p_wd = np.where(has_dep & (total_win > 0),
-                    np.clip(0.25 + 0.15 * np.log1p(total_win / 200.0), 0, 0.8), 0)
+    net_gaming = totals["total_win"] - totals["total_bet"]      # usually negative
+    balance = np.maximum(0.0, deposits_per_player + net_gaming)
+
+    # Probability of withdrawing rises with available balance.
+    p_wd = np.where(has_dep & (balance > 20),
+                    np.clip(0.30 + 0.18 * np.log1p(balance / 100.0), 0, 0.85), 0)
     withdraws = rng.random(N_PLAYERS) < p_wd
     wd_idx = np.where(withdraws)[0]
     n_wd = 1 + rng.poisson(0.6, wd_idx.size)
@@ -406,10 +418,10 @@ def make_withdrawals(latent: dict, first_dep: np.ndarray, totals: dict, n_dep_ro
     span = (PERIOD_END - fd_rep).astype("timedelta64[s]").astype("int64")
     ts = fd_rep + (rng.random(player_id.shape) * span).astype("int64").astype("timedelta64[s]")
 
-    # Withdraw a fraction of winnings (players rarely cash out everything).
-    win_rep = np.repeat(np.maximum(total_win[wd_idx], 20.0), n_wd)
-    amount = np.round(np.maximum(10.0, win_rep * rng.uniform(0.1, 0.5, player_id.shape)
-                                 / np.repeat(n_wd, n_wd)), 2)
+    # Cash out a fraction of the available balance, split across the withdrawals.
+    bal_rep = np.repeat(balance[wd_idx], n_wd)
+    frac = rng.uniform(0.3, 0.8, player_id.shape) / np.repeat(n_wd, n_wd)
+    amount = np.round(np.maximum(10.0, bal_rep * frac), 2)
     pay = rng.choice(PAYMENTS, player_id.shape, p=PAYMENT_W / PAYMENT_W.sum())
     status = rng.choice(WD_STATUS, player_id.shape, p=WD_STATUS_W)
 
@@ -496,7 +508,12 @@ def main() -> None:
     totals = make_game_rounds(games, latent, first_dep)
 
     print("withdrawals ...")
-    withdrawals = make_withdrawals(latent, first_dep, totals, n_dep_rows=len(deposits))
+    # Completed-deposit total per player (0-based index) -> caps withdrawable balance.
+    dep_done = deposits[deposits["status"] == "completed"]
+    deposits_per_player = (dep_done.groupby("player_id")["amount"].sum()
+                           .reindex(range(1, N_PLAYERS + 1)).fillna(0).to_numpy())
+    withdrawals = make_withdrawals(latent, first_dep, totals, deposits_per_player,
+                                   n_dep_rows=len(deposits))
     deposits = deposits.copy()
     deposits.insert(0, "transaction_id", np.arange(1, len(deposits) + 1))
     transactions = pd.concat([deposits, withdrawals], ignore_index=True)
