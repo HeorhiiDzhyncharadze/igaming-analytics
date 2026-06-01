@@ -12,7 +12,14 @@ Thumbs.db
 .vscode/
 .idea/
 
-# NOTE: data/ is intentionally COMMITTED.
-# This is a portfolio project — the synthetic dataset and SQLite DB
-# must ship with the repo so reviewers can run the SQL/Excel/Power BI
-# deliverables without regenerating anything.
+# NOTE: data/raw/*.csv.gz IS committed — the synthetic dataset ships with the
+# repo (gzipped to stay under GitHub's 100MB/file limit). Scripts read .gz directly.
+#
+# The SQLite DB is NOT committed (it would exceed 100MB). Reviewers rebuild it
+# in seconds from the committed CSVs:  python scripts/load_to_sqlite.py
+*.db
+*.sqlite
+
+# Plain (uncompressed) CSVs are intermediate — only the .gz versions are tracked.
+data/raw/*.csv
+!data/raw/*.csv.gz
